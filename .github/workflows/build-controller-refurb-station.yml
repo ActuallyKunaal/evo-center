@@ -7,6 +7,12 @@ on:
     paths:
       - controller-refurb-station-source.zip
       - .github/workflows/build-controller-refurb-station.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - controller-refurb-station-source.zip
+      - .github/workflows/build-controller-refurb-station.yml
   workflow_dispatch:
 
 permissions:
