@@ -1,0 +1,101 @@
+name: Build Controller Refurb Station
+
+on:
+  push:
+    branches:
+      - build/controller-refurb-station-v0.3
+    paths:
+      - controller-refurb-station-source.zip
+      - .github/workflows/build-controller-refurb-station.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - controller-refurb-station-source.zip
+      - .github/workflows/build-controller-refurb-station.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Expand application source
+        run: |
+          rm -rf controller-refurb-station
+          mkdir -p controller-refurb-station
+          unzip -q controller-refurb-station-source.zip -d controller-refurb-station
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Validate JavaScript
+        working-directory: controller-refurb-station
+        run: |
+          node --check main.js
+          for file in web/*.js; do node --check "$file"; done
+
+      - name: Install pinned build dependencies
+        working-directory: controller-refurb-station
+        run: npm install --no-audit --no-fund
+
+      - name: Package Apple-silicon macOS app
+        working-directory: controller-refurb-station
+        run: |
+          npx electron-packager . "Controller Refurb Station" \
+            --platform=darwin \
+            --arch=arm64 \
+            --electron-version=43.4.0 \
+            --out=dist \
+            --overwrite \
+            --asar \
+            --prune=true \
+            --app-bundle-id=com.actuallykunaal.controller-refurb-station \
+            --app-version=0.4.0 \
+            --build-version=4
+
+      - name: Ad-hoc sign, verify, and archive
+        working-directory: controller-refurb-station
+        run: |
+          set -euo pipefail
+          APP="dist/Controller Refurb Station-darwin-arm64/Controller Refurb Station.app"
+          test -d "$APP"
+          plutil -replace LSMinimumSystemVersion -string "12.0" "$APP/Contents/Info.plist"
+          plutil -replace NSHumanReadableCopyright -string "Copyright 2026 ActuallyKunaal" "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          file "$APP/Contents/MacOS/Controller Refurb Station" | tee app-binary.txt
+          grep -q "arm64" app-binary.txt
+
+          mkdir -p release
+          cat > "release/READ ME FIRST.txt" <<'TXT'
+          Controller Refurb Station v0.4
+
+          1. Unzip Controller-Refurb-Station-macOS-Apple-Silicon-v0.4.zip.
+          2. Drag Controller Refurb Station.app into Applications.
+          3. The first time, Control-click the app, choose Open, then confirm Open.
+          4. Connect ONE controller at a time. Use a USB data cable for DualSense calibration.
+
+          This build is ad-hoc signed but not Apple-notarized. DualSense permanent calibration
+          stays locked until the exact connected controller passes the automatic post-calibration
+          retest. Xbox and DualSense Edge permanent writes are intentionally disabled.
+          TXT
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "release/Controller-Refurb-Station-macOS-Apple-Silicon-v0.4.zip"
+          shasum -a 256 "release/Controller-Refurb-Station-macOS-Apple-Silicon-v0.4.zip" > "release/SHA256SUMS.txt"
+
+      - name: Upload macOS application
+        uses: actions/upload-artifact@v4
+        with:
+          name: Controller-Refurb-Station-macOS-Apple-Silicon-v0.4
+          path: controller-refurb-station/release/*
+          if-no-files-found: error
+          retention-days: 30
