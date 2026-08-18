@@ -31,7 +31,7 @@ jobs:
         run: |
           rm -rf controller-refurb-station
           mkdir -p controller-refurb-station
-          ditto -x -k controller-refurb-station-source.zip controller-refurb-station
+          unzip -q controller-refurb-station-source.zip -d controller-refurb-station
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
